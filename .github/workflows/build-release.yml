@@ -37,6 +37,7 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           update: true
+          path-type: inherit
           install: >
             mingw-w64-x86_64-toolchain
             mingw-w64-x86_64-libvips
@@ -50,22 +51,14 @@ jobs:
         if: matrix.os == 'windows-latest'
         shell: msys2 {0}
         run: |
-          # Convert the Go binary path (from setup-go step) to MSYS2 format
-          # GO_BIN_PATH=$(cygpath -u "${{ steps.setup-go.outputs.go-path }}")
-          GO_BIN_PATH=$(cygpath -u "$(go env GOROOT)/bin") # Alternative: Use go env GOROOT
-          echo "Go bin path (MSYS2): $GO_BIN_PATH"
-
-          # Prepend Go bin path and mingw64 path to the MSYS2 PATH
-          export PATH="$GO_BIN_PATH:/mingw64/bin:$PATH"
-
-          echo "--- MSYS2 PATH ---"
-          echo $PATH
           echo "--- Go version ---"
           go version
+
           echo "--- Building ---"
           export CGO_CFLAGS=$(pkg-config --cflags vips)
           export CGO_LDFLAGS=$(pkg-config --libs vips)
           go build -v -o lottie-optimizer.exe ./cmd
+
 
       - name: Upload Artifact (Linux/macOS)
         if: matrix.os != 'windows-latest'

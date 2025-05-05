@@ -1,0 +1,66 @@
+name: Build and Release
+
+on:
+  workflow_dispatch: # Allows manual triggering
+
+jobs:
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+
+      - name: Install libvips (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libvips-dev
+
+      - name: Install libvips (macOS)
+        if: matrix.os == 'macos-latest'
+        run: brew install vips
+
+      - name: Install libvips (Windows)
+        if: matrix.os == 'windows-latest'
+        uses: msys2/setup-msys2@v2
+        with:
+          update: true
+          install: >
+            mingw-w64-x86_64-toolchain
+            mingw-w64-x86_64-libvips
+            mingw-w64-x86_64-pkg-config
+
+      - name: Build (Linux/macOS)
+        if: matrix.os != 'windows-latest'
+        run: go build -v -o lottie-optimizer ./cmd
+
+      - name: Build (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: msys2 {0}
+        run: |
+          export PATH=/mingw64/bin:$PATH
+          export CGO_CFLAGS=$(pkg-config --cflags vips)
+          export CGO_LDFLAGS=$(pkg-config --libs vips)
+          go build -v -o lottie-optimizer.exe ./cmd
+
+      - name: Upload Artifact (Linux/macOS)
+        if: matrix.os != 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lottie-optimizer-${{ matrix.os }}
+          path: lottie-optimizer
+
+      - name: Upload Artifact (Windows)
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lottie-optimizer-${{ matrix.os }}
+          path: lottie-optimizer.exe

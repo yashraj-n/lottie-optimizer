@@ -2,6 +2,11 @@ name: Build and Release
 
 on:
   workflow_dispatch: # Allows manual triggering
+    inputs:
+      version:
+        description: 'Release version (e.g., v1.0.0)'
+        required: true
+        type: string
 
 jobs:
   build:
@@ -9,7 +14,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
 
     steps:
       - name: Checkout code
@@ -19,7 +24,7 @@ jobs:
         id: setup-go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.21'
+          go-version: "1.21"
 
       - name: Verify Go installation
         run: go version
@@ -59,7 +64,6 @@ jobs:
           export CGO_LDFLAGS=$(pkg-config --libs vips)
           go build -v -o lottie-optimizer.exe ./cmd
 
-
       - name: Upload Artifact (Linux/macOS)
         if: matrix.os != 'windows-latest'
         uses: actions/upload-artifact@v4
@@ -73,3 +77,28 @@ jobs:
         with:
           name: lottie-optimizer-${{ matrix.os }}
           path: lottie-optimizer.exe
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.event.inputs.version }}
+          name: Release ${{ github.event.inputs.version }}
+          draft: false
+          prerelease: false
+          files: |
+            artifacts/lottie-optimizer-windows-latest/lottie-optimizer.exe
+            artifacts/lottie-optimizer-ubuntu-latest/lottie-optimizer
+            artifacts/lottie-optimizer-macos-latest/lottie-optimizer
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

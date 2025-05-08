@@ -84,10 +84,26 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download all artifacts
+      - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          name: lottie-optimizer-windows-latest
+          path: ./windows
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: lottie-optimizer-ubuntu-latest
+          path: ./linux
+
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: lottie-optimizer-macos-latest
+          path: ./macos
+
+      - name: Display structure of downloaded files
+        run: ls -R
 
       - name: Create Release
         uses: softprops/action-gh-release@v1
@@ -97,8 +113,8 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            artifacts/lottie-optimizer-windows-latest/lottie-optimizer.exe
-            artifacts/lottie-optimizer-ubuntu-latest/lottie-optimizer
-            artifacts/lottie-optimizer-macos-latest/lottie-optimizer
+            windows/lottie-optimizer.exe
+            linux/lottie-optimizer
+            macos/lottie-optimizer
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

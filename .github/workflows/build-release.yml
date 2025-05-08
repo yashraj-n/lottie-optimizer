@@ -1,12 +1,10 @@
 name: Build and Release
 
 on:
-  workflow_dispatch: # Allows manual triggering
-    inputs:
-      version:
-        description: 'Release version (e.g., v1.0.0)'
-        required: true
-        type: string
+  workflow_dispatch:                        # manual
+  push:                                     # tag pushes trigger a release build
+    tags:
+      - 'v*.*.*'                            # eg: v1.2.3
 
 jobs:
   build:
@@ -17,18 +15,17 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Go
-        id: setup-go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.21"
+          go-version: '1.21'
 
-      - name: Verify Go installation
-        run: go version
+      - run: go version
 
+      # ---------- native deps ----------
       - name: Install libvips (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y libvips-dev
@@ -48,6 +45,7 @@ jobs:
             mingw-w64-x86_64-libvips
             mingw-w64-x86_64-pkg-config
 
+      # ---------- build ----------
       - name: Build (Linux/macOS)
         if: matrix.os != 'windows-latest'
         run: go build -v -o lottie-optimizer ./cmd
@@ -56,65 +54,37 @@ jobs:
         if: matrix.os == 'windows-latest'
         shell: msys2 {0}
         run: |
-          echo "--- Go version ---"
-          go version
-
-          echo "--- Building ---"
           export CGO_CFLAGS=$(pkg-config --cflags vips)
           export CGO_LDFLAGS=$(pkg-config --libs vips)
           go build -v -o lottie-optimizer.exe ./cmd
 
-      - name: Upload Artifact (Linux/macOS)
-        if: matrix.os != 'windows-latest'
+      # ---------- package ----------
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: lottie-optimizer-${{ matrix.os }}
-          path: lottie-optimizer
-
-      - name: Upload Artifact (Windows)
-        if: matrix.os == 'windows-latest'
-        uses: actions/upload-artifact@v4
-        with:
-          name: lottie-optimizer-${{ matrix.os }}
-          path: lottie-optimizer.exe
-
+          path: |
+            lottie-optimizer*
+  # ------------------------------------------------------------
+  # Release job – runs once, after *all* build matrix jobs succeed
+  # ------------------------------------------------------------
   release:
     needs: build
+    if: startsWith(github.ref, 'refs/tags/')          # skip on manual runs w/out tag
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+
     steps:
-      - name: Download Windows artifact
+      - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
-          name: lottie-optimizer-windows-latest
-          path: ./windows
+          path: dist                                  # artifacts end up at dist/**
 
-      - name: Download Linux artifact
-        uses: actions/download-artifact@v4
+      - name: Create GitHub release and upload assets
+        id: release                                   # softprops handles both
+        uses: softprops/action-gh-release@v2
         with:
-          name: lottie-optimizer-ubuntu-latest
-          path: ./linux
-
-      - name: Download macOS artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: lottie-optimizer-macos-latest
-          path: ./macos
-
-      - name: Display structure of downloaded files
-        run: ls -R
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v1
-        with:
-          tag_name: ${{ github.event.inputs.version }}
-          name: Release ${{ github.event.inputs.version }}
           draft: false
           prerelease: false
-          files: |
-            windows/lottie-optimizer.exe
-            linux/lottie-optimizer
-            macos/lottie-optimizer
+          files: dist/**                              # every built binary
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
